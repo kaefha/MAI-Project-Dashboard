@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,31 +21,7 @@ export async function POST(request: Request) {
     const extension = file.name.split('.').pop() || 'pdf';
     const filename = `${uuidv4()}.${extension}`;
     
-    // 1. Try Supabase Storage if configured
-    if (supabase) {
-      const { data, error } = await supabase.storage
-        .from('documents')
-        .upload(filename, buffer, {
-          contentType: file.type || 'application/pdf',
-          upsert: false
-        });
-        
-      if (error) {
-        console.error('Supabase upload error:', error);
-        throw new Error(`Supabase upload failed: ${error.message || JSON.stringify(error)}`);
-      }
-      
-      const { data: publicUrlData } = supabase.storage
-        .from('documents')
-        .getPublicUrl(filename);
-        
-      return NextResponse.json({ 
-        message: 'File uploaded successfully to Supabase',
-        url: publicUrlData.publicUrl
-      }, { status: 200 });
-    }
-    
-    // 2. Fallback to Local Storage if Supabase is not configured
+    // Save to Local Storage
     const uploadDir = join(process.cwd(), 'public/uploads');
     const filepath = join(uploadDir, filename);
     
@@ -55,7 +30,7 @@ export async function POST(request: Request) {
     const fileUrl = `/uploads/${filename}`;
     
     return NextResponse.json({ 
-      message: 'File uploaded successfully locally (fallback)',
+      message: 'File uploaded successfully',
       url: fileUrl
     }, { status: 200 });
 
