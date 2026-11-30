@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Popover,
   PopoverContent,
@@ -57,6 +58,8 @@ import {
   ArrowUp,
   ArrowDown,
   Filter,
+  Columns3,
+  GripVertical,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -65,6 +68,7 @@ import {
   INITIAL_DUMMY_MBB_DATA,
   LopMbbRow,
   MBB_COLUMNS as COLUMNS,
+  ProgressDetailData,
   formatCurrency,
   formatDateId,
   loadMbbRows,
@@ -74,6 +78,7 @@ import {
   INITIAL_MASTER_LOP_DATA,
   MasterLopCategoryKey,
   MasterLopData,
+  getSubMilestoneOptions,
   loadMasterLop,
 } from '@/lib/master-lop';
 
@@ -96,6 +101,9 @@ const DROPDOWN_FIELD_MAP: Partial<Record<keyof LopMbbRow, MasterLopCategoryKey>>
   rfs: 'rfs',
   evSurvei: 'evSurvei',
   tpasPermit: 'tpasPermit',
+  milestoneTower: 'milestoneTower',
+  kategoriTower: 'kategoriTower',
+  rekonsiliasi: 'rekonsiliasi',
 };
 
 const DEFAULT_FROZEN_KEYS: Array<keyof LopMbbRow> = ['lop', 'region'];
@@ -118,14 +126,50 @@ const NUMBER_KEYS = new Set<keyof LopMbbRow>([
   'barProgress',
 ]);
 
+const DEFAULT_COLUMN_ORDER: Array<keyof LopMbbRow> = COLUMNS.map((c) => c.key);
+const COLUMN_PREFS_STORAGE_KEY = 'mai_mbb_column_prefs_v1';
+
 export default function FoListMbbPage() {
   const [rows, setRows] = useState<LopMbbRow[]>(INITIAL_DUMMY_MBB_DATA);
   const [masterLop, setMasterLop] = useState<MasterLopData>(INITIAL_MASTER_LOP_DATA);
+  const [columnOrder, setColumnOrder] = useState<Array<keyof LopMbbRow>>(DEFAULT_COLUMN_ORDER);
+  const [hiddenKeys, setHiddenKeys] = useState<Array<keyof LopMbbRow>>([]);
+  const [frozenKeys, setFrozenKeys] = useState<Array<keyof LopMbbRow>>(DEFAULT_FROZEN_KEYS);
+  const [showEditColumns, setShowEditColumns] = useState(false);
+  const [columnSearch, setColumnSearch] = useState('');
+  const [draggedColKey, setDraggedColKey] = useState<keyof LopMbbRow | null>(null);
 
   useEffect(() => {
     setRows(loadMbbRows());
     setMasterLop(loadMasterLop());
+    try {
+      const raw = localStorage.getItem(COLUMN_PREFS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.columnOrder) && parsed.columnOrder.length > 0) {
+          const validSet = new Set(DEFAULT_COLUMN_ORDER);
+          const cleaned = parsed.columnOrder.filter((k: keyof LopMbbRow) => validSet.has(k));
+          const missing = DEFAULT_COLUMN_ORDER.filter((k) => !cleaned.includes(k));
+          setColumnOrder([...cleaned, ...missing]);
+        }
+        if (Array.isArray(parsed.hiddenKeys)) setHiddenKeys(parsed.hiddenKeys);
+        if (Array.isArray(parsed.frozenKeys)) setFrozenKeys(parsed.frozenKeys);
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        COLUMN_PREFS_STORAGE_KEY,
+        JSON.stringify({ columnOrder, hiddenKeys, frozenKeys })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [columnOrder, hiddenKeys, frozenKeys]);
 
   const updateRows = (updater: (prev: LopMbbRow[]) => LopMbbRow[]) => {
     setRows((prev) => {
@@ -136,7 +180,6 @@ export default function FoListMbbPage() {
   };
   const [search, setSearch] = useState('');
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
-  const [frozenKeys, setFrozenKeys] = useState<Array<keyof LopMbbRow>>(DEFAULT_FROZEN_KEYS);
 
   // Inline cell editing state
   const [editingCell, setEditingCell] = useState<{
@@ -160,6 +203,22 @@ export default function FoListMbbPage() {
   const [changeLogs, setChangeLogs] = useState<ChangeLogEntry[]>([]);
   const [logModalRow, setLogModalRow] = useState<LopMbbRow | null>(null);
 
+  // Detil Progress modal state
+  const [progressModalRow, setProgressModalRow] = useState<LopMbbRow | null>(null);
+  const [progressDraft, setProgressDraft] = useState<
+    ProgressDetailData & { detilProgress: string }
+  >({
+    galianPlan: null,
+    galianReal: null,
+    kabelPlan: null,
+    kabelReal: null,
+    tiangPlan: null,
+    tiangReal: null,
+    targetAanwijzing: '',
+    permitSite: '-',
+    detilProgress: '',
+  });
+
   const regions = useMemo(
     () => Array.from(new Set(rows.map((r) => r.region))),
     [rows]
@@ -167,10 +226,19 @@ export default function FoListMbbPage() {
 
   const hasActiveFiltersOrSort = useMemo(
     () =>
+      search.trim() !== '' ||
+      regionFilter !== 'ALL' ||
       Boolean(sortConfig) ||
       Object.values(columnFilters).some((v) => Boolean(v && v.trim() !== '')),
-    [sortConfig, columnFilters]
+    [search, regionFilter, sortConfig, columnFilters]
   );
+
+  const handleResetAllFilters = () => {
+    setSearch('');
+    setRegionFilter('ALL');
+    setColumnFilters({});
+    setSortConfig(null);
+  };
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -209,11 +277,54 @@ export default function FoListMbbPage() {
     });
   }, [rows, search, regionFilter, columnFilters, sortConfig]);
 
+  const orderedAllColumns = useMemo(() => {
+    const colMap = new Map(COLUMNS.map((c) => [c.key, c]));
+    return columnOrder.map((k) => colMap.get(k)!).filter(Boolean);
+  }, [columnOrder]);
+
   const orderedColumns = useMemo(() => {
-    const frozen = COLUMNS.filter((c) => frozenKeys.includes(c.key));
-    const unfrozen = COLUMNS.filter((c) => !frozenKeys.includes(c.key));
+    const visible = orderedAllColumns.filter((c) => !hiddenKeys.includes(c.key));
+    const frozen = visible.filter((c) => frozenKeys.includes(c.key));
+    const unfrozen = visible.filter((c) => !frozenKeys.includes(c.key));
     return [...frozen, ...unfrozen];
-  }, [frozenKeys]);
+  }, [orderedAllColumns, hiddenKeys, frozenKeys]);
+
+  const moveColumn = (key: keyof LopMbbRow, dir: -1 | 1) => {
+    setColumnOrder((prev) => {
+      const idx = prev.indexOf(key);
+      if (idx < 0) return prev;
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+      return copy;
+    });
+  };
+
+  const reorderByDrop = (fromKey: keyof LopMbbRow, toKey: keyof LopMbbRow) => {
+    if (fromKey === toKey) return;
+    setColumnOrder((prev) => {
+      const fromIdx = prev.indexOf(fromKey);
+      const toIdx = prev.indexOf(toKey);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      return copy;
+    });
+  };
+
+  const toggleVisibleColumn = (key: keyof LopMbbRow) => {
+    setHiddenKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const resetColumnsDefault = () => {
+    setColumnOrder(DEFAULT_COLUMN_ORDER);
+    setHiddenKeys([]);
+    setFrozenKeys(DEFAULT_FROZEN_KEYS);
+  };
 
   const stickyOffsets = useMemo(() => {
     const map: Partial<Record<keyof LopMbbRow, number>> = {};
@@ -271,14 +382,85 @@ export default function FoListMbbPage() {
       prev.map((row) => {
         if (row.id !== rowId) return row;
         const updated = { ...row, [key]: value } as LopMbbRow;
+        if (key === 'milestone') {
+          const validSubs = getSubMilestoneOptions(value, masterLop.subMilestone || []);
+          if (!validSubs.includes(updated.subMilestone)) {
+            updated.subMilestone = validSubs[0] || '-';
+          }
+        }
         recordChanges(row, updated);
         return updated;
       })
     );
   };
 
+  const openProgressModal = (row: LopMbbRow) => {
+    const existing = row.progressDetail;
+    const todayShort = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+    });
+    const prevNotes = (row.detilProgress || '').trim();
+    const prefilledNotes = prevNotes
+      ? prevNotes.includes(todayShort)
+        ? prevNotes
+        : `${prevNotes}\n(${todayShort}) `
+      : `(${todayShort}) `;
+    setProgressModalRow(row);
+    setProgressDraft({
+      galianPlan: existing?.galianPlan ?? null,
+      galianReal: existing?.galianReal ?? null,
+      kabelPlan: existing?.kabelPlan ?? null,
+      kabelReal: existing?.kabelReal ?? null,
+      tiangPlan: existing?.tiangPlan ?? null,
+      tiangReal: existing?.tiangReal ?? null,
+      targetAanwijzing: existing?.targetAanwijzing || '',
+      permitSite: existing?.permitSite || row.perizinan || '-',
+      detilProgress: prefilledNotes,
+    });
+  };
+
+  const handleSaveProgressModal = () => {
+    if (!progressModalRow) return;
+    const metrics = [
+      { plan: progressDraft.galianPlan, real: progressDraft.galianReal },
+      { plan: progressDraft.kabelPlan, real: progressDraft.kabelReal },
+      { plan: progressDraft.tiangPlan, real: progressDraft.tiangReal },
+    ].filter((m) => m.plan && m.plan > 0);
+
+    const computedPct =
+      metrics.length > 0
+        ? Math.round(
+            metrics.reduce(
+              (sum, m) => sum + Math.min(100, ((m.real || 0) / (m.plan || 1)) * 100),
+              0
+            ) / metrics.length
+          )
+        : progressModalRow.barProgress;
+
+    const { detilProgress, ...detailOnly } = progressDraft;
+    updateRows((prev) =>
+      prev.map((r) => {
+        if (r.id !== progressModalRow.id) return r;
+        const updated: LopMbbRow = {
+          ...r,
+          detilProgress: detilProgress.trim(),
+          progressDetail: detailOnly,
+          barProgress: computedPct,
+        };
+        recordChanges(r, updated);
+        return updated;
+      })
+    );
+    setProgressModalRow(null);
+  };
+
   const startCellEdit = (row: LopMbbRow, key: keyof LopMbbRow) => {
     if (DROPDOWN_FIELD_MAP[key]) return;
+    if (key === 'detilProgress' || key === 'barProgress') {
+      openProgressModal(row);
+      return;
+    }
     setEditingCell({ rowId: row.id, key });
     setCellDraft(String(row[key] ?? ''));
   };
@@ -411,7 +593,11 @@ export default function FoListMbbPage() {
     const dropdownCat = DROPDOWN_FIELD_MAP[col.key];
     if (dropdownCat) {
       const currentVal = String(val || '');
-      const baseOptions = masterLop[dropdownCat] || [];
+      const rawOptions = masterLop[dropdownCat] || [];
+      const baseOptions =
+        col.key === 'subMilestone'
+          ? getSubMilestoneOptions(row.milestone, rawOptions)
+          : rawOptions;
       const options =
         currentVal && !baseOptions.includes(currentVal)
           ? [currentVal, ...baseOptions]
@@ -462,6 +648,44 @@ export default function FoListMbbPage() {
       case 'oa':
         return <span className="text-[10pt] whitespace-nowrap block truncate">{formatDateId(String(val))}</span>;
       case 'barProgress': {
+        const pd = row.progressDetail;
+        const items = [
+          { label: 'Galian', plan: pd?.galianPlan, real: pd?.galianReal },
+          { label: 'Kabel', plan: pd?.kabelPlan, real: pd?.kabelReal },
+          { label: 'Tiang', plan: pd?.tiangPlan, real: pd?.tiangReal },
+        ].filter((it) => (it.plan ?? 0) > 0 || (it.real ?? 0) > 0);
+
+        if (items.length > 0) {
+          return (
+            <div className="space-y-1 py-0.5 w-full">
+              {items.map((it) => {
+                const plan = it.plan || 0;
+                const real = it.real || 0;
+                const pct = plan > 0 ? Math.min(100, Math.round((real / plan) * 100)) : 0;
+                return (
+                  <div key={it.label} className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[8.5pt] leading-tight">
+                      <span className="font-medium text-muted-foreground">{it.label}</span>
+                      <span className="font-medium">
+                        {real.toLocaleString('id-ID')}/{plan.toLocaleString('id-ID')} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                      <div
+                        className={cn(
+                          'h-full rounded-full transition-all',
+                          pct >= 80 ? 'bg-emerald-500' : pct >= 40 ? 'bg-amber-500' : 'bg-rose-500'
+                        )}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        }
+
         const pct = Number(val);
         return (
           <div className="flex items-center gap-2 w-full">
@@ -479,6 +703,16 @@ export default function FoListMbbPage() {
         );
       }
       default:
+        if (col.key === 'kendala' || col.key === 'detilProgress') {
+          return (
+            <span
+              className="text-[10pt] whitespace-normal break-words line-clamp-3 leading-snug block"
+              title={String(val || '-')}
+            >
+              {String(val || '-')}
+            </span>
+          );
+        }
         return (
           <span className="text-[10pt] block truncate" title={String(val || '-')}>
             {String(val || '-')}
@@ -537,68 +771,31 @@ export default function FoListMbbPage() {
               </SelectContent>
             </Select>
 
-            {hasActiveFiltersOrSort && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 text-[10pt] gap-1 text-muted-foreground"
-                onClick={() => {
-                  setColumnFilters({});
-                  setSortConfig(null);
-                }}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset Filter/Sort
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 text-[10pt] gap-1.5"
+              disabled={!hasActiveFiltersOrSort}
+              onClick={handleResetAllFilters}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Filter
+            </Button>
 
             <Button size="sm" className="h-9 text-[10pt] gap-1.5" onClick={openAddLopModal}>
               <Plus className="w-3.5 h-3.5" />
               Tambah LOP
             </Button>
 
-            <Popover>
-              <PopoverTrigger
-                render={
-                  <Button variant="outline" size="sm" className="h-9 text-[10pt] gap-1.5" />
-                }
-              >
-                <Pin className="w-3.5 h-3.5" />
-                Freeze Kolom ({frozenKeys.length})
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 p-3">
-                <div className="flex items-center justify-between pb-2 mb-2 border-b">
-                  <span className="text-[10pt] font-semibold">Pilih Kolom untuk Di-freeze</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-[10pt] gap-1"
-                    onClick={() => setFrozenKeys(DEFAULT_FROZEN_KEYS)}
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Default
-                  </Button>
-                </div>
-                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
-                  {COLUMNS.map((col, idx) => {
-                    const checked = frozenKeys.includes(col.key);
-                    return (
-                      <label
-                        key={col.key}
-                        className="flex items-center gap-2 text-[10pt] py-1 px-1.5 rounded hover:bg-muted cursor-pointer"
-                      >
-                        <Checkbox
-                          checked={checked}
-                          onCheckedChange={() => toggleFreeze(col.key)}
-                        />
-                        <span className="text-muted-foreground w-6 text-[10pt]">{idx + 1}.</span>
-                        <span className="truncate">{col.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </PopoverContent>
-            </Popover>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 text-[10pt] gap-1.5"
+              onClick={() => setShowEditColumns(true)}
+            >
+              <Columns3 className="w-3.5 h-3.5" />
+              Edit Kolom ({orderedColumns.length}/{COLUMNS.length})
+            </Button>
           </div>
         </div>
 
@@ -833,7 +1030,11 @@ export default function FoListMbbPage() {
                 const dropdownCat = DROPDOWN_FIELD_MAP[col.key];
                 if (dropdownCat) {
                   const currentVal = String(value ?? '');
-                  const baseOptions = masterLop[dropdownCat] || [];
+                  const rawOptions = masterLop[dropdownCat] || [];
+                  const baseOptions =
+                    col.key === 'subMilestone'
+                      ? getSubMilestoneOptions(editModalRow.milestone, rawOptions)
+                      : rawOptions;
                   const options =
                     currentVal && !baseOptions.includes(currentVal)
                       ? [currentVal, ...baseOptions]
@@ -846,9 +1047,17 @@ export default function FoListMbbPage() {
                       <Label className="text-[10pt] font-medium">{col.label}</Label>
                       <Select
                         value={currentVal}
-                        onValueChange={(v) =>
-                          v && setEditModalRow({ ...editModalRow, [col.key]: v } as LopMbbRow)
-                        }
+                        onValueChange={(v) => {
+                          if (!v) return;
+                          const nextRow = { ...editModalRow, [col.key]: v } as LopMbbRow;
+                          if (col.key === 'milestone') {
+                            const validSubs = getSubMilestoneOptions(v, masterLop.subMilestone || []);
+                            if (!validSubs.includes(nextRow.subMilestone)) {
+                              nextRow.subMilestone = validSubs[0] || '-';
+                            }
+                          }
+                          setEditModalRow(nextRow);
+                        }}
                       >
                         <SelectTrigger className="h-9 w-full text-[10pt]">
                           <SelectValue />
@@ -934,6 +1143,291 @@ export default function FoListMbbPage() {
           <DialogFooter>
             <Button variant="outline" className="text-[10pt]" onClick={() => setLogModalRow(null)}>
               Tutup
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Modal Edit Kolom (Urutan, Freeze, Show/Hide) */}
+      <Dialog open={showEditColumns} onOpenChange={setShowEditColumns}>
+        <DialogContent className="w-[95vw] sm:max-w-xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Edit Kolom Tabel LOP</DialogTitle>
+            <DialogDescription className="text-[10pt]">
+              Geser urutan (drag &amp; drop atau panah), atur kolom yang di-freeze, atau tampilkan/sembunyikan kolom. Tidak mengubah struktur data Spreadsheet.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex items-center justify-between gap-2 py-1">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+              <Input
+                placeholder="Cari nama kolom..."
+                value={columnSearch}
+                onChange={(e) => setColumnSearch(e.target.value)}
+                className="pl-8 h-8 text-[10pt]"
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-[10pt] gap-1 shrink-0"
+              onClick={resetColumnsDefault}
+            >
+              <RotateCcw className="w-3 h-3" />
+              Reset Default
+            </Button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-1 pr-1 border rounded-lg p-2 max-h-[50vh]">
+            {orderedAllColumns
+              .filter((c) => c.label.toLowerCase().includes(columnSearch.trim().toLowerCase()))
+              .map((col, idx) => {
+                const isVisible = !hiddenKeys.includes(col.key);
+                const isFrozen = frozenKeys.includes(col.key);
+                const actualIndex = columnOrder.indexOf(col.key);
+                return (
+                  <div
+                    key={col.key}
+                    draggable={!columnSearch.trim()}
+                    onDragStart={() => setDraggedColKey(col.key)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (draggedColKey) reorderByDrop(draggedColKey, col.key);
+                      setDraggedColKey(null);
+                    }}
+                    className={cn(
+                      'flex items-center justify-between gap-2 px-2 py-1.5 rounded-md border bg-card text-[10pt]',
+                      draggedColKey === col.key && 'opacity-50',
+                      !isVisible && 'opacity-60 bg-muted/40'
+                    )}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GripVertical className="w-3.5 h-3.5 text-muted-foreground cursor-grab shrink-0" />
+                      <Checkbox
+                        checked={isVisible}
+                        onCheckedChange={() => toggleVisibleColumn(col.key)}
+                      />
+                      <span className="text-muted-foreground w-5 text-[9pt] shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <span className="truncate font-medium">{col.label}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        type="button"
+                        variant={isFrozen ? 'default' : 'ghost'}
+                        size="icon"
+                        className="h-6 w-6"
+                        title={isFrozen ? 'Lepas Freeze' : 'Freeze Kolom'}
+                        onClick={() => toggleFreeze(col.key)}
+                      >
+                        <Pin className="w-3 h-3" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        disabled={actualIndex <= 0}
+                        title="Geser ke atas"
+                        onClick={() => moveColumn(col.key, -1)}
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        disabled={actualIndex >= columnOrder.length - 1}
+                        title="Geser ke bawah"
+                        onClick={() => moveColumn(col.key, 1)}
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+
+          <DialogFooter>
+            <Button className="text-[10pt]" onClick={() => setShowEditColumns(false)}>
+              Selesai
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Detil Progress */}
+      <Dialog
+        open={!!progressModalRow}
+        onOpenChange={(open) => !open && setProgressModalRow(null)}
+      >
+        <DialogContent className="w-[95vw] sm:max-w-lg max-h-[88vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Detil Progress</DialogTitle>
+            <DialogDescription className="text-[10pt]">
+              {progressModalRow?.lop}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-1 text-[10pt]">
+            <div className="grid grid-cols-[130px_1fr_1fr] gap-2 items-center text-[10pt] font-semibold text-muted-foreground">
+              <span />
+              <span>Plan</span>
+              <span>Real</span>
+            </div>
+
+            <div className="grid grid-cols-[130px_1fr_1fr] gap-2 items-center">
+              <Label className="text-[10pt]">Galian/Rojok</Label>
+              <Input
+                type="number"
+                min={0}
+                placeholder="Opsional"
+                value={progressDraft.galianPlan ?? ''}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({
+                    ...p,
+                    galianPlan: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="h-9 text-[10pt]"
+              />
+              <Input
+                type="number"
+                min={0}
+                placeholder="Opsional"
+                value={progressDraft.galianReal ?? ''}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({
+                    ...p,
+                    galianReal: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="h-9 text-[10pt]"
+              />
+            </div>
+
+            <div className="grid grid-cols-[130px_1fr_1fr] gap-2 items-center">
+              <Label className="text-[10pt]">Penarikan Kabel</Label>
+              <Input
+                type="number"
+                min={0}
+                placeholder="Opsional"
+                value={progressDraft.kabelPlan ?? ''}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({
+                    ...p,
+                    kabelPlan: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="h-9 text-[10pt]"
+              />
+              <Input
+                type="number"
+                min={0}
+                placeholder="Opsional"
+                value={progressDraft.kabelReal ?? ''}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({
+                    ...p,
+                    kabelReal: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="h-9 text-[10pt]"
+              />
+            </div>
+
+            <div className="grid grid-cols-[130px_1fr_1fr] gap-2 items-center">
+              <Label className="text-[10pt]">Tanam Tiang</Label>
+              <Input
+                type="number"
+                min={0}
+                placeholder="Opsional"
+                value={progressDraft.tiangPlan ?? ''}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({
+                    ...p,
+                    tiangPlan: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="h-9 text-[10pt]"
+              />
+              <Input
+                type="number"
+                min={0}
+                placeholder="Opsional"
+                value={progressDraft.tiangReal ?? ''}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({
+                    ...p,
+                    tiangReal: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+                className="h-9 text-[10pt]"
+              />
+            </div>
+
+            <div className="grid grid-cols-[130px_1fr] gap-2 items-center pt-1">
+              <Label className="text-[10pt]">Target Aanwijzing</Label>
+              <Input
+                type="date"
+                value={progressDraft.targetAanwijzing}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({ ...p, targetAanwijzing: e.target.value }))
+                }
+                className="h-9 text-[10pt]"
+              />
+            </div>
+
+            <div className="grid grid-cols-[130px_1fr] gap-2 items-center">
+              <Label className="text-[10pt]">Permit Site</Label>
+              <Select
+                value={progressDraft.permitSite}
+                onValueChange={(v) => v && setProgressDraft((p) => ({ ...p, permitSite: v }))}
+              >
+                <SelectTrigger className="h-9 w-full text-[10pt]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="-" className="text-[10pt]">-</SelectItem>
+                  {masterLop.perizinan.map((pOpt) => (
+                    <SelectItem key={pOpt} value={pOpt} className="text-[10pt]">
+                      {pOpt}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <Label className="text-[10pt] font-semibold">Keterangan Detail</Label>
+              <Textarea
+                rows={5}
+                value={progressDraft.detilProgress}
+                onChange={(e) =>
+                  setProgressDraft((p) => ({ ...p, detilProgress: e.target.value }))
+                }
+                className="text-[10pt]"
+              />
+              <p className="text-[9pt] text-muted-foreground">
+                Keterangan baru otomatis diawali tanggal hari ini. Catatan sebelumnya tetap tersimpan.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="text-[10pt]"
+              onClick={() => setProgressModalRow(null)}
+            >
+              Batal
+            </Button>
+            <Button className="text-[10pt]" onClick={handleSaveProgressModal}>
+              Simpan Perubahan
             </Button>
           </DialogFooter>
         </DialogContent>

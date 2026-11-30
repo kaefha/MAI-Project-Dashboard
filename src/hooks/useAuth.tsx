@@ -5,6 +5,7 @@ import api from '@/lib/api';
 
 interface User {
   id: string;
+  username: string;
   email: string;
   name: string;
   role: string;
@@ -15,13 +16,14 @@ interface User {
 interface AuthContextType {
   user: User | null;
   token: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
 }
 
 const BYPASS_USER: User = {
   id: 'bypass-admin',
+  username: 'admin',
   email: 'admin@mai-nims.local',
   name: 'Super Admin',
   role: 'SUPER_ADMIN',
@@ -47,10 +49,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, []);
 
-  const login = async (email: string, _password: string) => {
+  const login = async (username: string, _password: string) => {
+    const cleanUsername = username.trim() || BYPASS_USER.username;
     const loggedInUser: User = {
       ...BYPASS_USER,
-      email: email || BYPASS_USER.email,
+      username: cleanUsername,
+      name: cleanUsername,
     };
     setToken('bypass-token');
     setUser(loggedInUser);

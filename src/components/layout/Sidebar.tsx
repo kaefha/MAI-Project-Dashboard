@@ -151,10 +151,18 @@ const groupedNavigation = [
       },
       {
         label: 'Master Data',
-        href: '/master-data/lop',
+        href: '/master-data',
         icon: Database,
         children: [
           { label: 'LOP', href: '/master-data/lop' },
+          { label: 'Versi KHS', href: '/master-data/khs' },
+          { label: 'BOQ / Designator', href: '/master-data/boq' },
+          { label: 'Operasional', href: '/master-data/operasional' },
+          { label: 'Materials', href: '/master-data/materials' },
+          { label: 'Warehouses', href: '/master-data/warehouses' },
+          { label: 'Vendors', href: '/master-data/vendors' },
+          { label: 'Users', href: '/master-data/users' },
+          { label: 'Terms Configuration', href: '/master-data/terms' },
         ],
       },
     ]
@@ -305,7 +313,7 @@ export default function AppSidebar({ ...props }: React.ComponentProps<typeof Sid
         <div className="flex items-center gap-3">
           <img src="/logo.png" alt="MAI Logo" className="w-10 h-10 object-contain" />
           <div className="flex flex-col">
-            <h1 className="text-lg font-bold tracking-tight text-primary">Gudang Online</h1>
+            <h1 className="text-lg font-bold tracking-tight text-primary">Project Dashboard</h1>
             <p className="text-[10px] text-muted-foreground leading-tight mt-0.5 font-medium max-w-[140px]">MAI Network Inventory App</p>
           </div>
         </div>

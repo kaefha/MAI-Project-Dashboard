@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -23,10 +23,10 @@ function LoginForm() {
     setIsLoading(true);
 
     try {
-      await login(email, password);
+      await login(username, password);
       router.push('/');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Email atau password salah');
+      setError(err.response?.data?.message || 'Username atau password salah');
     } finally {
       setIsLoading(false);
     }
@@ -51,7 +51,7 @@ function LoginForm() {
             <div className="relative w-24 h-24 mb-2 flex items-center justify-center">
               <img src="/logo.png" alt="Logo" className="w-full h-full object-contain drop-shadow-md" />
             </div>
-            <h2 className="text-xl font-bold text-foreground mb-1 tracking-tight">Gudang Online</h2>
+            <h2 className="text-xl font-bold text-foreground mb-1 tracking-tight">Project Dashboard</h2>
             <p className="text-sm text-muted-foreground">Login or sign in below</p>
           </div>
 
@@ -64,13 +64,13 @@ function LoginForm() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-xs font-semibold text-foreground ml-1">Email</Label>
+              <Label htmlFor="username" className="text-xs font-semibold text-foreground ml-1">Username</Label>
               <Input
-                id="email"
-                type="email"
-                placeholder="your@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="username"
+                type="text"
+                placeholder="Masukkan username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 required
                 className="h-11 rounded-lg bg-white border-slate-200 focus:bg-slate-100 transition-colors"
               />

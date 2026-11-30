@@ -5,6 +5,17 @@ export type TpasPermitStatus =
   | 'Need Revision'
   | 'N/A';
 
+export interface ProgressDetailData {
+  galianPlan: number | null;
+  galianReal: number | null;
+  kabelPlan: number | null;
+  kabelReal: number | null;
+  tiangPlan: number | null;
+  tiangReal: number | null;
+  targetAanwijzing: string;
+  permitSite: string;
+}
+
 export interface LopMbbRow {
   id: string;
   lop: string;
@@ -28,6 +39,7 @@ export interface LopMbbRow {
   target: string;
   rfs: string;
   detilProgress: string;
+  progressDetail?: ProgressDetailData;
   barProgress: number;
   mandor: string;
   picMai: string;
@@ -98,32 +110,56 @@ export const calcWorkDays = (start: string, end: string): number => {
   return count;
 };
 
-export interface BoqMasterItem {
-  designator: string;
-  uraian: string;
-  kategori: string;
-  satuan: string;
-  hargaSatuan: number;
-}
-
 export interface LopBoqItem {
   id: string;
   designator: string;
-  uraian: string;
-  kategori: string;
   satuan: string;
-  qty: number;
-  hargaSatuan: number;
+  uraian: string;
+  awal: number;
+  survey: number;
+  tambah: number;
+  kurang: number;
   keterangan: string;
 }
 
+import type { ParsedKmlData } from './kml-parser';
+
+export type BaDocumentType =
+  | 'BA Survei'
+  | 'BA Aanwijzing'
+  | 'BA UT'
+  | 'BAST'
+  | 'BA Rekonsiliasi';
+
 export interface BaSurveiRecord {
   id: string;
+  jenisBa?: BaDocumentType;
   nomorBa: string;
   tanggalSurvei: string;
   pelaksana: string;
   catatan: string;
   status: 'Draft' | 'Submitted' | 'Signed';
+  // Extended fields matching Format BA Survei.docx
+  pekerjaan?: string;
+  tifArea?: string;
+  regional?: string;
+  tanggalMulaiSurvei?: string;
+  tanggalSelesaiSurvei?: string;
+  judulRute?: string;
+  panjangAlur?: string;
+  kebutuhanKabel?: string;
+  detilBoqKet?: string;
+  kotaTanggal?: string;
+  tifSignerName?: string;
+  tifSignerId?: string;
+  maiSignerName?: string;
+  maiSignerRole?: string;
+  photoEvidences?: string[];
+  kmlPlanFile?: string;
+  kmlSurveiFile?: string;
+  kmlPlanData?: ParsedKmlData | null;
+  kmlSurveiData?: ParsedKmlData | null;
+  alatSurvei?: string;
 }
 
 export const MBB_COLUMNS: ColumnDef[] = [
@@ -148,7 +184,7 @@ export const MBB_COLUMNS: ColumnDef[] = [
   { key: 'target', label: 'Target', width: 130 },
   { key: 'rfs', label: 'RFS', width: 130 },
   { key: 'detilProgress', label: 'Detil Progress', width: 280 },
-  { key: 'barProgress', label: 'Bar Progress', width: 160 },
+  { key: 'barProgress', label: 'Bar Progress', width: 240 },
   { key: 'mandor', label: 'Mandor', width: 195 },
   { key: 'picMai', label: 'PIC MAI', width: 185 },
   { key: 'evSurvei', label: 'Ev. Survei', width: 175 },
@@ -190,7 +226,17 @@ export const INITIAL_DUMMY_MBB_DATA: LopMbbRow[] = [
     target: '2026-11-15',
     rfs: 'On Track',
     detilProgress: 'Galian 2.400m / 3.250m selesai',
-    barProgress: 74,
+    progressDetail: {
+      galianPlan: 3250,
+      galianReal: 2400,
+      kabelPlan: 3250,
+      kabelReal: 1950,
+      tiangPlan: 40,
+      tiangReal: 32,
+      targetAanwijzing: '2026-09-18',
+      permitSite: 'Proses Pemda',
+    },
+    barProgress: 71,
     mandor: 'CV Karya Mandiri',
     picMai: 'Andi Pratama',
     evSurvei: 'Lengkap',
@@ -230,6 +276,16 @@ export const INITIAL_DUMMY_MBB_DATA: LopMbbRow[] = [
     target: '2026-10-15',
     rfs: 'RFS Done',
     detilProgress: 'Splicing & OTDR selesai 100%',
+    progressDetail: {
+      galianPlan: 1850,
+      galianReal: 1850,
+      kabelPlan: 1850,
+      kabelReal: 1850,
+      tiangPlan: 24,
+      tiangReal: 24,
+      targetAanwijzing: '2026-09-01',
+      permitSite: 'Clear',
+    },
     barProgress: 100,
     mandor: 'PT Sinar Fiber',
     picMai: 'Budi Santoso',
@@ -369,58 +425,6 @@ export const INITIAL_DUMMY_MBB_DATA: LopMbbRow[] = [
   },
 ];
 
-export const DUMMY_BOQ_MASTER: BoqMasterItem[] = [
-  {
-    designator: 'AC-OF-SM-48C',
-    uraian: 'Pengadaan & Penarikan Kabel FO Udara 48 Core Single Mode',
-    kategori: 'Kabel FO',
-    satuan: 'Meter',
-    hargaSatuan: 28500,
-  },
-  {
-    designator: 'AC-OF-SM-24C',
-    uraian: 'Pengadaan & Penarikan Kabel FO Tanam 24 Core Single Mode',
-    kategori: 'Kabel FO',
-    satuan: 'Meter',
-    hargaSatuan: 21000,
-  },
-  {
-    designator: 'PU-S7.0-140',
-    uraian: 'Pengadaan & Pemasangan Tiang Besi 7 Meter 140 daN',
-    kategori: 'Tiang & Aksesoris',
-    satuan: 'Batang',
-    hargaSatuan: 1450000,
-  },
-  {
-    designator: 'PU-S9.0-200',
-    uraian: 'Pengadaan & Pemasangan Tiang Besi 9 Meter 200 daN',
-    kategori: 'Tiang & Aksesoris',
-    satuan: 'Batang',
-    hargaSatuan: 2150000,
-  },
-  {
-    designator: 'SC-OF-SM-48',
-    uraian: 'Joint Closure Kapasitas 48 Core + Splicing',
-    kategori: 'Splicing & Closure',
-    satuan: 'Unit',
-    hargaSatuan: 1250000,
-  },
-  {
-    designator: 'DD-HDPE-40/33',
-    uraian: 'Pekerjaan Galian & Pemasangan Subduct HDPE 40/33mm',
-    kategori: 'Civil Work',
-    satuan: 'Meter',
-    hargaSatuan: 65000,
-  },
-  {
-    designator: 'ODP-SOLID-16',
-    uraian: 'Pengadaan & Pemasangan ODP Solid 16 Core',
-    kategori: 'ODP / ODC',
-    satuan: 'Unit',
-    hargaSatuan: 1850000,
-  },
-];
-
 const addDays = (dateStr: string, days: number): string => {
   const base = dateStr ? new Date(dateStr) : new Date('2026-09-15');
   if (Number.isNaN(base.getTime())) return '2026-09-15';
@@ -449,8 +453,8 @@ export const createDefaultWbsTasks = (row: LopMbbRow): WbsTaskItem[] => {
       parentId: 'wbs-p1',
       wbsCode: '1.1',
       task: 'Survei Lapangan',
-      weight: 8,
-      actualWeight: progress >= 10 ? 8 : 5,
+      weight: 50,
+      actualWeight: progress >= 10 ? 50 : 30,
       planStart: wo,
       planEnd: addDays(wo, 5),
       actualStart: wo,
@@ -461,8 +465,8 @@ export const createDefaultWbsTasks = (row: LopMbbRow): WbsTaskItem[] => {
       parentId: 'wbs-p1',
       wbsCode: '1.2',
       task: 'KML & BA Survei',
-      weight: 7,
-      actualWeight: progress >= 15 ? 7 : 3,
+      weight: 50,
+      actualWeight: progress >= 15 ? 50 : 20,
       planStart: addDays(wo, 6),
       planEnd: addDays(wo, 10),
       actualStart: addDays(wo, 7),
@@ -509,8 +513,8 @@ export const createDefaultWbsTasks = (row: LopMbbRow): WbsTaskItem[] => {
       parentId: 'wbs-p4',
       wbsCode: '4.1',
       task: 'Galian & Pemasangan Tiang',
-      weight: 20,
-      actualWeight: progress >= 70 ? 20 : 0,
+      weight: 50,
+      actualWeight: progress >= 70 ? 50 : 0,
       planStart: addDays(wo, 23),
       planEnd: row.targetRfi || addDays(wo, 35),
       actualStart: addDays(wo, 24),
@@ -521,8 +525,8 @@ export const createDefaultWbsTasks = (row: LopMbbRow): WbsTaskItem[] => {
       parentId: 'wbs-p4',
       wbsCode: '4.2',
       task: 'Penarikan Kabel FO & Splicing',
-      weight: 20,
-      actualWeight: progress >= 85 ? 20 : 0,
+      weight: 50,
+      actualWeight: progress >= 85 ? 50 : 0,
       planStart: addDays(wo, 36),
       planEnd: row.target || addDays(wo, 45),
       actualStart: addDays(wo, 37),
@@ -543,33 +547,7 @@ export const createDefaultWbsTasks = (row: LopMbbRow): WbsTaskItem[] => {
   ];
 };
 
-export const createDefaultBoqItems = (rowId: string): LopBoqItem[] => {
-  if (rowId === 'mbb-1') {
-    return [
-      {
-        id: 'boq-1',
-        designator: 'AC-OF-SM-48C',
-        uraian: 'Pengadaan & Penarikan Kabel FO Udara 48 Core Single Mode',
-        kategori: 'Kabel FO',
-        satuan: 'Meter',
-        qty: 3250,
-        hargaSatuan: 28500,
-        keterangan: 'Sesuai hasil survei rute utama',
-      },
-      {
-        id: 'boq-2',
-        designator: 'PU-S7.0-140',
-        uraian: 'Pengadaan & Pemasangan Tiang Besi 7 Meter 140 daN',
-        kategori: 'Tiang & Aksesoris',
-        satuan: 'Batang',
-        qty: 38,
-        hargaSatuan: 1450000,
-        keterangan: 'Penambahan tiang baru',
-      },
-    ];
-  }
-  return [];
-};
+export const createDefaultBoqItems = (_rowId: string): LopBoqItem[] => [];
 
 export const formatCurrency = (value: number) =>
   value > 0
@@ -591,7 +569,7 @@ export const formatDateId = (value: string) => {
   });
 };
 
-const MBB_STORAGE_KEY = 'mai_dummy_mbb_rows_v1';
+const MBB_STORAGE_KEY = 'mai_dummy_mbb_rows_v2';
 
 export const loadMbbRows = (): LopMbbRow[] => {
   if (typeof window === 'undefined') return INITIAL_DUMMY_MBB_DATA;
