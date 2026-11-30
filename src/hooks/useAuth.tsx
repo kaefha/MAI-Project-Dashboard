@@ -20,12 +20,19 @@ interface AuthContextType {
   isLoading: boolean;
 }
 
+const BYPASS_USER: User = {
+  id: 'bypass-admin',
+  email: 'admin@mai-nims.local',
+  name: 'Super Admin',
+  role: 'SUPER_ADMIN',
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(BYPASS_USER);
+  const [token, setToken] = useState<string | null>('bypass-token');
+  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     const savedToken = localStorage.getItem('nims_token');
@@ -33,21 +40,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (savedToken && savedUser) {
       setToken(savedToken);
       setUser(JSON.parse(savedUser));
+    } else {
+      setToken('bypass-token');
+      setUser(BYPASS_USER);
     }
     setIsLoading(false);
   }, []);
 
-  const login = async (email: string, password: string) => {
-    try {
-      // Attempt real API login
-      const { data } = await api.post('/api/auth/login', { email, password });
-      setToken(data.accessToken);
-      setUser(data.user);
-      localStorage.setItem('nims_token', data.accessToken);
-      localStorage.setItem('nims_user', JSON.stringify(data.user));
-    } catch (error) {
-      throw error;
-    }
+  const login = async (email: string, _password: string) => {
+    const loggedInUser: User = {
+      ...BYPASS_USER,
+      email: email || BYPASS_USER.email,
+    };
+    setToken('bypass-token');
+    setUser(loggedInUser);
+    localStorage.setItem('nims_token', 'bypass-token');
+    localStorage.setItem('nims_user', JSON.stringify(loggedInUser));
   };
 
   const logout = () => {

@@ -58,17 +58,22 @@ const groupedNavigation = [
     ]
   },
   {
-    group: 'Transactional',
+    group: 'PROJECT',
     items: [
       {
-        label: 'Project Management',
-        href: '/projects',
+        label: 'FO List',
+        href: '/fo-list',
         icon: FolderKanban,
         children: [
-          { label: 'Project List', href: '/projects' },
-          { label: 'Material Requirement', href: '/projects/requirements' },
+          { label: 'MBB', href: '/fo-list/mbb' },
+          { label: 'FBB', href: '/fo-list/fbb' },
         ],
       },
+    ]
+  },
+  {
+    group: 'Transactional',
+    items: [
       {
         label: 'PR Management',
         href: '/pr',
@@ -146,14 +151,10 @@ const groupedNavigation = [
       },
       {
         label: 'Master Data',
-        href: '/master-data',
+        href: '/master-data/lop',
         icon: Database,
         children: [
-          { label: 'Materials', href: '/master-data/materials' },
-          { label: 'Warehouses', href: '/master-data/warehouses' },
-          { label: 'Vendors', href: '/master-data/vendors' },
-          { label: 'Users', href: '/master-data/users' },
-          { label: 'Terms Configuration', href: '/master-data/terms' },
+          { label: 'LOP', href: '/master-data/lop' },
         ],
       },
     ]

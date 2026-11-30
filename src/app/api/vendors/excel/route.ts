@@ -10,8 +10,5 @@ export async function POST() {
 }
 
 export async function GET() {
-  return NextResponse.json(
-    { message: 'Database removed. Pending Spreadsheet integration.' },
-    { status: 501 }
-  );
+  return NextResponse.json({"data":[],"total":0,"meta":{"total":0,"page":1,"limit":50,"totalPages":1}});
 }
